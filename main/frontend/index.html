@@ -1,0 +1,1636 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500&amp;family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+<!-- PDF & Visualization Libraries -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+        /* ========================================
+           VISUAL EFFECTS & GLOBAL STYLE OVERRIDES
+        ======================================== */
+
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+
+        /* Animated dot-grid background */
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            background-image: radial-gradient(circle, rgba(173,198,255,0.07) 1px, transparent 1px);
+            background-size: 28px 28px;
+            animation: grid-drift 35s linear infinite;
+        }
+        @keyframes grid-drift {
+            0%   { background-position: 0 0; }
+            100% { background-position: 28px 28px; }
+        }
+
+        /* Floating ambient orbs */
+        body::after {
+            content: '';
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            background:
+                radial-gradient(ellipse 600px 400px at 10% 20%, rgba(77,142,255,0.06) 0%, transparent 70%),
+                radial-gradient(ellipse 500px 350px at 90% 80%, rgba(164,2,23,0.07) 0%, transparent 70%),
+                radial-gradient(ellipse 400px 300px at 55% 45%, rgba(173,198,255,0.03) 0%, transparent 70%);
+            animation: orb-shift 22s ease-in-out infinite alternate;
+        }
+        @keyframes orb-shift {
+            0%   { opacity: 0.6; transform: scale(1)   translateY(0px); }
+            100% { opacity: 1.0; transform: scale(1.08) translateY(-18px); }
+        }
+
+        /* Glass panel: upgraded with shimmer + hover glow */
+        .glass-panel {
+            background: rgba(22, 25, 34, 0.65);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-top: 1px solid rgba(255,255,255,0.13);
+            transition: box-shadow 0.35s ease, border-color 0.35s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        .glass-panel::before {
+            content: '';
+            position: absolute;
+            top: 0; left: -100%;
+            width: 55%; height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(173,198,255,0.5), transparent);
+            animation: shimmer-line 7s ease-in-out infinite;
+            pointer-events: none;
+        }
+        @keyframes shimmer-line {
+            0%   { left: -100%; opacity: 0; }
+            20%  { opacity: 1; }
+            100% { left: 200%; opacity: 0; }
+        }
+        .glass-panel:hover {
+            box-shadow: 0 0 28px rgba(173,198,255,0.07), 0 6px 36px rgba(0,0,0,0.45);
+            border-color: rgba(173,198,255,0.16);
+        }
+
+        /* Ensure all UI is above background layers */
+        header, aside, main, footer { position: relative; z-index: 10; }
+        nav { position: relative; z-index: 10; }
+
+        /* Page section fade-up entrance */
+        .page-section { animation: fade-up 0.38s ease both; }
+        @keyframes fade-up {
+            from { opacity: 0; transform: translateY(10px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Stat card hover lift */
+        .glass-panel.rounded-xl.p-5 {
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .glass-panel.rounded-xl.p-5:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 28px rgba(0,0,0,0.5), 0 0 16px rgba(173,198,255,0.05);
+        }
+
+        /* Textarea focus glow */
+        textarea:focus {
+            box-shadow: 0 0 0 2px rgba(173,198,255,0.12), 0 0 18px rgba(173,198,255,0.07) !important;
+        }
+
+        /* Analyze button ambient glow */
+        #analyze_btn {
+            box-shadow: 0 0 18px rgba(77,142,255,0.22);
+            transition: box-shadow 0.3s ease, transform 0.15s ease;
+        }
+        #analyze_btn:hover  { box-shadow: 0 0 32px rgba(77,142,255,0.42); }
+        #analyze_btn:active { transform: scale(0.97); }
+
+        /* Nav link hover underline effect */
+        header nav a {
+            position: relative;
+        }
+        header nav a::after {
+            content: '';
+            position: absolute;
+            bottom: -4px; left: 0;
+            width: 0; height: 1.5px;
+            background: #adc6ff;
+            transition: width 0.25s ease;
+        }
+        header nav a:hover::after { width: 100%; }
+
+        /* Pulse ring */
+        .pulse-ring { position: relative; }
+        .pulse-ring::before {
+            content: '';
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            width: 20px; height: 20px;
+            background: rgba(164, 2, 23, 0.6);
+            border-radius: 50%;
+            z-index: 0;
+        }
+
+        /* Map pin flash animation */
+        @keyframes pin-alert-flash {
+            0%   { transform: scale(1);   box-shadow: 0 0 0px  rgba(255,100,100,0); }
+            25%  { transform: scale(1.5); box-shadow: 0 0 20px rgba(255,80,80,0.9); }
+            50%  { transform: scale(1);   box-shadow: 0 0 0px  rgba(255,100,100,0); }
+            75%  { transform: scale(1.4); box-shadow: 0 0 16px rgba(255,80,80,0.7); }
+            100% { transform: scale(1);   box-shadow: 0 0 8px  rgba(255,100,100,0.3); }
+        }
+        .pin-flash { animation: pin-alert-flash 1.2s ease-in-out 3; }
+    </style>
+
+    <!-- ── COMPACT TEXT OVERRIDE (forces small readable sizes) ── -->
+    <style>
+        /* Base — all text medium readable */
+        body, p, span, div, a, li, td, th, label, input, textarea { font-size: 13px; line-height: 1.55; }
+
+        /* Headings scale */
+        h1 { font-size: 18px !important; font-weight: 700 !important; }
+        h2 { font-size: 16px !important; font-weight: 600 !important; }
+        h3 { font-size: 15px !important; font-weight: 600 !important; }
+        h4 { font-size: 13px !important; font-weight: 600 !important; }
+        h5, h6 { font-size: 11px !important; }
+
+        /* Tailwind custom text size overrides */
+        .text-headline-md, .font-headline-md { font-size: 16px !important; }
+        .text-body-base,   .font-body-base   { font-size: 13px !important; }
+        .text-label-sm,    .font-label-sm    { font-size: 10px !important; letter-spacing: 0.06em !important; }
+        .text-data-mono,   .font-data-mono   { font-size: 12px !important; }
+        .text-display-lg,  .font-display-lg  { font-size: 26px !important; }
+
+        /* Tailwind built-in text sizes — balanced */
+        .text-xs   { font-size: 10px !important; }
+        .text-sm   { font-size: 12px !important; }
+        .text-base { font-size: 13px !important; }
+        .text-lg   { font-size: 14px !important; }
+        .text-xl   { font-size: 16px !important; }
+        .text-2xl  { font-size: 18px !important; }
+        .text-3xl  { font-size: 20px !important; }
+        .text-4xl  { font-size: 24px !important; }
+
+        /* Specific elements */
+        button   { font-size: 12px !important; }
+        header .font-headline-md { font-size: 14px !important; }
+        aside h3 { font-size: 13px !important; }
+        aside p  { font-size: 10px !important; }
+        textarea { font-size: 13px !important; }
+        .material-symbols-outlined { font-size: 20px !important; }
+    </style>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "on-tertiary-fixed": "#311400",
+                        "on-primary-container": "#00285d",
+                        "secondary-fixed-dim": "#ffb3ad",
+                        "primary-fixed-dim": "#adc6ff",
+                        "error-container": "#93000a",
+                        "inverse-primary": "#005ac2",
+                        "tertiary-fixed": "#ffdcc6",
+                        "surface-tint": "#adc6ff",
+                        "outline-variant": "#424754",
+                        "surface-container": "#1d2027",
+                        "surface-container-highest": "#32353c",
+                        "surface-container-high": "#272a31",
+                        "secondary-container": "#a40217",
+                        "on-tertiary": "#502400",
+                        "on-secondary-container": "#ffaea8",
+                        "surface": "#10131a",
+                        "on-primary": "#002e6a",
+                        "primary-fixed": "#d8e2ff",
+                        "tertiary-container": "#df7412",
+                        "on-secondary-fixed-variant": "#930013",
+                        "on-primary-fixed": "#001a42",
+                        "inverse-on-surface": "#2e3038",
+                        "tertiary-fixed-dim": "#ffb786",
+                        "secondary": "#ffb3ad",
+                        "surface-container-low": "#191b23",
+                        "on-surface": "#e1e2ec",
+                        "inverse-surface": "#e1e2ec",
+                        "on-tertiary-container": "#461f00",
+                        "background": "#10131a",
+                        "error": "#ffb4ab",
+                        "secondary-fixed": "#ffdad7",
+                        "on-secondary-fixed": "#410004",
+                        "tertiary": "#ffb786",
+                        "on-error": "#690005",
+                        "surface-dim": "#10131a",
+                        "on-surface-variant": "#c2c6d6",
+                        "surface-variant": "#32353c",
+                        "surface-container-lowest": "#0b0e15",
+                        "on-tertiary-fixed-variant": "#723600",
+                        "on-background": "#e1e2ec",
+                        "on-secondary": "#68000a",
+                        "primary": "#adc6ff",
+                        "on-error-container": "#ffdad6",
+                        "outline": "#8c909f",
+                        "surface-bright": "#363941",
+                        "on-primary-fixed-variant": "#004395",
+                        "primary-container": "#4d8eff"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "xs": "8px",
+                        "gutter": "20px",
+                        "md": "16px",
+                        "lg": "24px",
+                        "xl": "48px",
+                        "container-margin": "32px",
+                        "base": "4px"
+                    },
+                    "fontFamily": {
+                        "data-mono": ["Space Grotesk"],
+                        "display-lg": ["Inter"],
+                        "label-sm": ["Inter"],
+                        "body-base": ["Inter"],
+                        "headline-md": ["Inter"]
+                    },
+                    "fontSize": {
+                        "data-mono": ["12px", {"lineHeight": "1.4", "letterSpacing": "0.02em", "fontWeight": "500"}],
+                        "display-lg": ["28px", {"lineHeight": "1.1", "letterSpacing": "-0.02em", "fontWeight": "700"}],
+                        "label-sm": ["10px", {"lineHeight": "1", "letterSpacing": "0.05em", "fontWeight": "600"}],
+                        "body-base": ["13px", {"lineHeight": "1.6", "letterSpacing": "0em", "fontWeight": "400"}],
+                        "headline-md": ["18px", {"lineHeight": "1.3", "letterSpacing": "-0.01em", "fontWeight": "600"}]
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-background text-on-surface font-body-base min-h-screen overflow-x-hidden">
+<!-- TopAppBar -->
+<header class="fixed top-0 left-0 right-0 z-50 bg-surface/60 backdrop-blur-md flex justify-between items-center px-container-margin h-16 w-full border-b border-white/10">
+<div class="flex items-center gap-3">
+<span class="material-symbols-outlined text-primary text-headline-md" data-icon="public">public</span>
+<span class="font-headline-md text-headline-md font-bold text-on-surface tracking-tight">Earthquake Response AI</span>
+</div>
+<div class="hidden md:flex items-center gap-8">
+<nav class="flex gap-6 items-center">
+<a id="top-nav-live" class="text-primary border-b-2 border-primary pb-1 font-body-base transition-all duration-300 cursor-pointer">Live Monitoring</a>
+<a id="top-nav-analytics" class="text-on-surface-variant font-body-base hover:bg-white/5 hover:text-primary transition-all duration-300 cursor-pointer">AI Analytics</a>
+<a id="top-nav-events" class="text-on-surface-variant font-body-base hover:bg-white/5 hover:text-primary transition-all duration-300 cursor-pointer">Seismic Events</a>
+<a id="top-nav-research" class="text-on-surface-variant font-body-base hover:bg-white/5 hover:text-primary transition-all duration-300 cursor-pointer">Global Research</a>
+<a id="top-nav-health" class="text-on-surface-variant font-body-base hover:bg-white/5 hover:text-primary transition-all duration-300 cursor-pointer">System Health</a>
+</nav>
+<div class="flex items-center gap-4 border-l border-white/10 pl-6">
+<button id="btn-notifications" class="material-symbols-outlined text-on-surface-variant hover:text-primary transition-colors" data-icon="notifications">notifications</button>
+<button id="btn-profile" class="material-symbols-outlined text-on-surface-variant hover:text-primary transition-colors" data-icon="account_circle">account_circle</button>
+</div>
+</div>
+</header>
+<!-- SideNavBar (Desktop Only) -->
+<aside class="hidden lg:flex flex-col h-screen fixed left-0 top-0 pt-20 bg-surface-container/60 backdrop-blur-xl border-r border-white/10 w-64 z-40">
+<div class="px-6 py-4 mb-6">
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center border border-primary/30">
+<span class="material-symbols-outlined text-primary" data-icon="sensors">sensors</span>
+</div>
+<div>
+<h3 class="font-headline-md text-sm font-bold text-on-surface">Command Center</h3>
+<p class="font-label-sm text-xs text-on-surface-variant">Global Detection</p>
+</div>
+</div>
+</div>
+<nav class="flex-1 space-y-1">
+<a id="nav-live" class="nav-link bg-primary/20 text-primary border-l-4 border-primary px-4 py-3 flex items-center gap-3 transition-shadow cursor-pointer">
+<span class="material-symbols-outlined" data-icon="sensors">sensors</span>
+<span class="font-body-base">Live Monitoring</span>
+</a>
+<a id="nav-analytics" class="nav-link text-on-surface-variant border-l-4 border-transparent px-4 py-3 flex items-center gap-3 hover:bg-white/5 hover:text-on-surface transition-colors cursor-pointer">
+<span class="material-symbols-outlined" data-icon="psychology">psychology</span>
+<span class="font-body-base">AI Analytics</span>
+</a>
+<a id="nav-events" class="nav-link text-on-surface-variant border-l-4 border-transparent px-4 py-3 flex items-center gap-3 hover:bg-white/5 hover:text-on-surface transition-colors cursor-pointer">
+<span class="material-symbols-outlined" data-icon="tsunami">tsunami</span>
+<span class="font-body-base">Seismic Events</span>
+</a>
+<a id="nav-research" class="nav-link text-on-surface-variant border-l-4 border-transparent px-4 py-3 flex items-center gap-3 hover:bg-white/5 hover:text-on-surface transition-colors cursor-pointer">
+<span class="material-symbols-outlined" data-icon="history_edu">history_edu</span>
+<span class="font-body-base">Global Research</span>
+</a>
+<a id="nav-health" class="nav-link text-on-surface-variant border-l-4 border-transparent px-4 py-3 flex items-center gap-3 hover:bg-white/5 hover:text-on-surface transition-colors cursor-pointer">
+<span class="material-symbols-outlined" data-icon="settings_input_component">settings_input_component</span>
+<span class="font-body-base">System Health</span>
+</a>
+</nav>
+<div class="mt-auto p-4 space-y-4">
+<button id="export-btn" class="w-full bg-primary text-on-primary font-label-sm py-3 rounded-lg flex items-center justify-center gap-2 hover:brightness-110 active:scale-95 transition-all cursor-pointer">
+<span class="material-symbols-outlined text-sm" data-icon="file_download">file_download</span>
+                Export Report
+            </button>
+<div class="pt-4 border-t border-white/10 space-y-1">
+<a id="btn-help" class="text-on-surface-variant px-4 py-2 flex items-center gap-3 hover:text-on-surface text-sm cursor-pointer">
+<span class="material-symbols-outlined text-sm" data-icon="help">help</span> Help
+                </a>
+<a id="btn-logout" class="text-on-surface-variant px-4 py-2 flex items-center gap-3 hover:text-on-surface text-sm cursor-pointer">
+<span class="material-symbols-outlined text-sm" data-icon="logout">logout</span> Logout
+                </a>
+</div>
+</div>
+</aside>
+<!-- Main Content -->
+<main class="lg:pl-64 pt-24 px-container-margin pb-12 w-full min-h-screen flex flex-col gap-8">
+<!-- Page: Live Monitoring -->
+<div id="page-live" class="grid grid-cols-1 xl:grid-cols-3 gap-8 page-section">
+<!-- Left Column: Report Input & Analysis -->
+<div class="xl:col-span-1 space-y-6">
+<div class="glass-panel rounded-xl p-6 shadow-none">
+<div class="flex items-center justify-between mb-4">
+<h2 class="font-headline-md text-headline-md text-on-surface">Data Ingestion</h2>
+<span class="material-symbols-outlined text-primary-fixed" data-icon="analytics">analytics</span>
+</div>
+<div class="space-y-4">
+<label class="block">
+<span class="font-label-sm text-on-surface-variant mb-2 block">Incident Source / Social Feed</span>
+<textarea id="text_input" class="w-full h-40 bg-surface-container-low border border-white/10 rounded-lg p-4 text-on-surface font-body-base focus:border-primary focus:ring-1 focus:ring-primary/20 focus:outline-none transition-all placeholder:text-on-surface-variant/40" placeholder="Enter disaster report or tweet..."></textarea>
+</label>
+<button id="analyze_btn" class="w-full bg-primary-container text-on-primary-container font-label-sm py-4 rounded-lg flex items-center justify-center gap-2 hover:brightness-110 active:scale-[0.98] transition-all shadow-[0_0_20px_rgba(173,198,255,0.2)]">
+<span class="material-symbols-outlined" data-icon="neurology">neurology</span>
+                            <span id="btn_text">Analyze Text</span>
+                        </button>
+<button id="simulate_btn" class="w-full bg-secondary-container/30 text-secondary-fixed-dim border border-secondary-container/40 font-label-sm py-3 rounded-lg flex items-center justify-center gap-2 hover:bg-secondary-container/50 active:scale-[0.98] transition-all">
+<span class="w-2 h-2 rounded-full bg-secondary-fixed-dim animate-pulse"></span>
+<span id="simulate_btn_text">&#x1F4E1; Simulate Live Feed</span>
+</button>
+<button id="btn-live-usgs" class="w-full bg-secondary-container/30 text-secondary-fixed-dim border border-secondary-container/40 font-label-sm py-3 rounded-lg flex items-center justify-center gap-2 hover:bg-secondary-container/50 active:scale-[0.98] transition-all mt-3">
+    <span class="material-symbols-outlined text-sm" data-icon="rss_feed">rss_feed</span>
+    <span id="live_btn_text">Live Global Feed (USGS)</span>
+</button>
+</div>
+<div class="mt-8 space-y-6">
+<div>
+<h4 class="font-label-sm text-on-surface-variant mb-3 uppercase tracking-wider">Detected Disasters</h4>
+<div id="disasters_container" class="flex flex-wrap gap-2">
+    <!-- Disasters will appear here -->
+</div>
+</div>
+<div>
+<h4 class="font-label-sm text-on-surface-variant mb-3 uppercase tracking-wider">Detected Locations</h4>
+<div id="locations_container" class="flex flex-wrap gap-2">
+    <!-- Locations will appear here -->
+</div>
+</div>
+</div>
+</div>
+<div class="glass-panel rounded-xl p-6">
+<h4 class="font-label-sm text-on-surface-variant mb-4 flex items-center gap-2">
+<span class="material-symbols-outlined text-sm" data-icon="info">info</span>
+                        ANALYSIS CONFIDENCE
+                    </h4>
+<div class="flex items-center gap-4">
+<div class="flex-1 h-2 bg-surface-container-highest rounded-full overflow-hidden">
+<div class="h-full bg-primary w-[92%]"></div>
+</div>
+<span class="font-data-mono text-primary">92.4%</span>
+</div>
+</div>
+
+        <!-- ===== DISASTER SEVERITY SCORE GAUGE ===== -->
+        <div class="glass-panel rounded-xl p-6 space-y-4 border border-white/10">
+            <h4 class="font-label-sm text-on-surface-variant flex items-center gap-2 uppercase tracking-wider">
+                <span class="material-symbols-outlined text-sm" style="color:#ef4444;">crisis_alert</span>
+                DISASTER SEVERITY SCORE
+            </h4>
+
+            <!-- SVG Semicircle Gauge -->
+            <div class="flex flex-col items-center gap-3">
+                <svg viewBox="0 0 200 115" class="w-52 h-32">
+                    <!-- Background arc (gray track) -->
+                    <path d="M 13 100 A 87 87 0 0 1 187 100"
+                          fill="none"
+                          stroke="rgba(255,255,255,0.08)"
+                          stroke-width="14"
+                          stroke-linecap="round"/>
+                    <!-- Glow arc -->
+                    <path id="severity-glow"
+                          d="M 13 100 A 87 87 0 0 1 187 100"
+                          fill="none"
+                          stroke="#22c55e"
+                          stroke-width="26"
+                          stroke-linecap="round"
+                          stroke-dasharray="274"
+                          stroke-dashoffset="274"
+                          opacity="0.12"
+                          style="transition: stroke-dashoffset 1.6s cubic-bezier(0.4,0,0.2,1), stroke 0.6s ease;"/>
+                    <!-- Colored severity arc -->
+                    <path id="severity-arc"
+                          d="M 13 100 A 87 87 0 0 1 187 100"
+                          fill="none"
+                          stroke="#22c55e"
+                          stroke-width="14"
+                          stroke-linecap="round"
+                          stroke-dasharray="274"
+                          stroke-dashoffset="274"
+                          style="transition: stroke-dashoffset 1.6s cubic-bezier(0.4,0,0.2,1), stroke 0.6s ease;"/>
+                    <!-- Score number -->
+                    <text id="severity-score-text" x="100" y="90"
+                          text-anchor="middle"
+                          style="font-family:'Space Grotesk',sans-serif; font-size:36px; font-weight:700; fill:white;">--</text>
+                    <!-- /100 label -->
+                    <text x="100" y="108"
+                          text-anchor="middle"
+                          style="font-family:'Inter',sans-serif; font-size:10px; fill:rgba(255,255,255,0.35); letter-spacing:3px;">/100</text>
+                </svg>
+
+                <!-- Risk Level Badge -->
+                <div id="severity-badge"
+                     style="font-family:Inter,sans-serif; font-size:11px; padding:6px 20px; border-radius:9999px; border-width:1px; border-style:solid; letter-spacing:2px; color:rgba(255,255,255,0.35); border-color:rgba(255,255,255,0.1); transition:all 0.5s;">
+                    AWAITING ANALYSIS
+                </div>
+
+                <!-- Formula Breakdown -->
+                <div class="w-full mt-1 space-y-2 border-t border-white/5 pt-3">
+                    <p class="font-label-sm text-[10px] text-on-surface-variant uppercase tracking-widest mb-2">Formula Breakdown</p>
+                    <div class="flex justify-between items-center text-xs">
+                        <span class="text-on-surface-variant">🔴 Disaster Keywords <span class="text-[10px] opacity-40">(×0.4)</span></span>
+                        <span id="sev-disasters" class="font-data-mono" style="color:rgba(255,255,255,0.3);">—</span>
+                    </div>
+                    <div class="flex justify-between items-center text-xs">
+                        <span class="text-on-surface-variant">📍 Unique Locations <span class="text-[10px] opacity-40">(×0.3)</span></span>
+                        <span id="sev-locations" class="font-data-mono" style="color:rgba(255,255,255,0.3);">—</span>
+                    </div>
+                    <div class="flex justify-between items-center text-xs">
+                        <span class="text-on-surface-variant">⚡ Text Intensity <span class="text-[10px] opacity-40">(×0.3)</span></span>
+                        <span id="sev-intensity" class="font-data-mono" style="color:rgba(255,255,255,0.3);">—</span>
+                    </div>
+                </div>
+                
+                <!-- GENERATE PDF BUTTON -->
+                <button id="btn-pdf" class="w-full mt-4 bg-primary text-on-primary rounded-lg py-3 flex items-center justify-center gap-2 hover:bg-primary/90 transition-all font-label-sm shadow-lg shadow-primary/20 animate-pulse-slow">
+                    <span class="material-symbols-outlined text-[20px]">picture_as_pdf</span>
+                    Generate PDF Report
+                </button>
+            </div>
+        </div>
+
+</div>
+<!-- Right Column: Interactive Map -->
+<div class="xl:col-span-2 relative min-h-[600px]">
+<div class="glass-panel rounded-xl w-full h-full overflow-hidden relative shadow-2xl">
+<!-- Map Background -->
+<div id="map" class="absolute inset-0 z-0 bg-surface-container-lowest">
+</div>
+<!-- Map Overlay UI -->
+<div class="absolute inset-0 z-10 p-6 pointer-events-none">
+<div class="flex justify-between items-start">
+<div class="glass-panel rounded-lg p-3 flex flex-col gap-1 pointer-events-auto border-white/5">
+<span class="font-label-sm text-on-surface">MAP VIEW: TOPOGRAPHIC</span>
+<span class="font-data-mono text-[10px] text-primary">35.6895° N, 139.6917° E</span>
+</div>
+<div class="flex flex-col gap-2 pointer-events-auto">
+<button id="btn-zoom-in" class="w-10 h-10 glass-panel rounded-lg flex items-center justify-center hover:bg-white/10 transition-colors cursor-pointer">
+<span class="material-symbols-outlined" data-icon="add">add</span>
+</button>
+<button id="btn-zoom-out" class="w-10 h-10 glass-panel rounded-lg flex items-center justify-center hover:bg-white/10 transition-colors cursor-pointer">
+<span class="material-symbols-outlined" data-icon="remove">remove</span>
+</button>
+<button id="btn-layers" class="w-10 h-10 glass-panel rounded-lg flex items-center justify-center hover:bg-white/10 transition-colors cursor-pointer" title="Switch Map Layer">
+<span class="material-symbols-outlined" data-icon="layers">layers</span>
+</button>
+<button id="btn-heatmap" class="w-10 h-10 glass-panel rounded-lg flex items-center justify-center hover:bg-white/10 transition-colors cursor-pointer" title="Toggle Heatmap">
+<span class="material-symbols-outlined text-secondary" style="font-variation-settings: 'FILL' 1;">local_fire_department</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Centered Marker Removed for Dynamic Map -->
+<!-- Bottom Map Info -->
+<div class="absolute bottom-6 left-6 right-6 z-10 flex justify-between items-end pointer-events-none">
+<div class="glass-panel rounded-lg p-4 pointer-events-auto max-w-xs">
+<div class="flex items-center gap-2 mb-2">
+<span class="w-2 h-2 rounded-full bg-secondary-container animate-pulse"></span>
+<h5 class="font-label-sm text-secondary-fixed-dim">URGENT ALERT</h5>
+</div>
+<p class="font-body-base text-sm text-on-surface">Significant seismic activity detected near Ishikawa coast. AI models predict 75% tsunami probability within 15 minutes.</p>
+</div>
+<div class="flex gap-4 pointer-events-auto">
+<div class="glass-panel rounded-lg px-4 py-2 flex flex-col items-center">
+<span class="font-label-sm text-on-surface-variant text-[10px]">STATIONS</span>
+<span class="font-data-mono text-primary">1,482</span>
+</div>
+<div class="glass-panel rounded-lg px-4 py-2 flex flex-col items-center">
+<span class="font-label-sm text-on-surface-variant text-[10px]">UPTIME</span>
+<span class="font-data-mono text-primary">99.9%</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Footer Stats Grid -->
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+<div class="glass-panel rounded-xl p-5 flex items-center gap-4">
+<div class="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center">
+<span class="material-symbols-outlined text-primary" data-icon="waves">waves</span>
+</div>
+<div>
+<p class="font-label-sm text-on-surface-variant">Global Tsunami Alerts</p>
+<p class="font-headline-md text-xl font-bold">02 Active</p>
+</div>
+</div>
+<div class="glass-panel rounded-xl p-5 flex items-center gap-4">
+<div class="w-12 h-12 rounded-lg bg-tertiary-container/10 flex items-center justify-center">
+<span class="material-symbols-outlined text-tertiary" data-icon="speed">speed</span>
+</div>
+<div>
+<p class="font-label-sm text-on-surface-variant">Avg. Response Time</p>
+<p class="font-headline-md text-xl font-bold">1.4s</p>
+</div>
+</div>
+<div class="glass-panel rounded-xl p-5 flex items-center gap-4">
+<div class="w-12 h-12 rounded-lg bg-secondary-container/10 flex items-center justify-center">
+<span class="material-symbols-outlined text-secondary" data-icon="hub">hub</span>
+</div>
+<div>
+<p class="font-label-sm text-on-surface-variant">Nodes Connected</p>
+<p class="font-headline-md text-xl font-bold">8,241</p>
+</div>
+</div>
+<div class="glass-panel rounded-xl p-5 flex items-center gap-4">
+<div class="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center">
+<span class="material-symbols-outlined text-primary" data-icon="history">history</span>
+</div>
+<div>
+                    <p class="font-label-sm text-on-surface-variant">Historical Datapoints</p>
+                    <p id="total-history-count" class="font-headline-md text-xl font-bold">0</p>
+                </div>
+</div>
+</div>
+</div>
+
+<!-- Page: AI Analytics (Mock) -->
+<div id="page-analytics" class="page-section hidden">
+    <div class="glass-panel rounded-xl p-8 shadow-2xl mb-8">
+        <h2 class="font-headline-md text-2xl mb-6 text-primary flex items-center gap-3"><span class="material-symbols-outlined">psychology</span> AI Model Performance & Analytics</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <div class="space-y-4">
+                <h3 class="font-label-sm text-on-surface-variant mb-4 uppercase tracking-wider">Top Detected Disasters (Global)</h3>
+                <div class="flex flex-col gap-4">
+                    <div>
+                        <div class="flex justify-between text-sm mb-1"><span>Earthquake</span><span class="text-primary font-data-mono">14,230</span></div>
+                        <div class="w-full bg-surface-container-highest rounded-full h-2"><div class="bg-primary h-2 rounded-full" style="width: 85%"></div></div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-sm mb-1"><span>Tsunami</span><span class="text-primary font-data-mono">8,412</span></div>
+                        <div class="w-full bg-surface-container-highest rounded-full h-2"><div class="bg-primary h-2 rounded-full" style="width: 60%"></div></div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-sm mb-1"><span>Collapsed Building</span><span class="text-secondary font-data-mono">3,124</span></div>
+                        <div class="w-full bg-surface-container-highest rounded-full h-2"><div class="bg-secondary h-2 rounded-full" style="width: 35%"></div></div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-sm mb-1"><span>Fire</span><span class="text-tertiary font-data-mono">1,890</span></div>
+                        <div class="w-full bg-surface-container-highest rounded-full h-2"><div class="bg-tertiary h-2 rounded-full" style="width: 20%"></div></div>
+                    </div>
+                </div>
+            </div>
+            <div class="glass-panel rounded-lg p-6 bg-surface-container-low/50">
+                <h3 class="font-label-sm text-on-surface-variant mb-4 uppercase tracking-wider">Model Training Stats</h3>
+                <ul class="space-y-4 font-data-mono text-sm">
+                    <li class="flex justify-between border-b border-white/5 pb-2"><span>Model Version</span> <span class="text-primary">model_1.2j.2</span></li>
+                    <li class="flex justify-between border-b border-white/5 pb-2"><span>Training Examples</span> <span class="text-primary">18,400+</span></li>
+                    <li class="flex justify-between border-b border-white/5 pb-2"><span>DISASTER Precision</span> <span class="text-secondary">1.00 (100%)</span></li>
+                    <li class="flex justify-between border-b border-white/5 pb-2"><span>GPE Precision</span> <span class="text-primary">0.95 (95%)</span></li>
+                    <li class="flex justify-between"><span>Inference Time Avg</span> <span class="text-primary">42ms</span></li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Page: Seismic Events -->
+<div id="page-events" class="page-section hidden">
+    <div class="glass-panel rounded-xl p-8 shadow-2xl min-h-[600px]">
+        <div class="flex justify-between items-center mb-6">
+            <h2 class="font-headline-md text-2xl text-primary flex items-center gap-3"><span class="material-symbols-outlined">tsunami</span> Processed Seismic Events History</h2>
+            <button onclick="clearHistory()" class="bg-surface-container-high text-on-surface-variant hover:text-error px-4 py-2 rounded-lg text-sm transition-colors border border-white/10">Clear History</button>
+        </div>
+                <div class="overflow-x-auto custom-scrollbar" style="max-height: 500px; overflow-y: auto;">
+            <table class="w-full text-left border-collapse">
+                <thead>
+                    <tr class="border-b border-white/10 text-on-surface-variant font-label-sm uppercase tracking-wider text-[11px] sticky top-0 bg-surface-container-low z-10">
+                        <th class="p-4">Time</th>
+                        <th class="p-4">Source Text</th>
+                        <th class="p-4">Severity</th>
+                        <th class="p-4">Disasters</th>
+                        <th class="p-4">Locations</th>
+                    </tr>
+                </thead>
+                <tbody id="history-table-body" class="font-body-base text-sm divide-y divide-white/5">
+                    <tr><td colspan="5" class="p-8 text-center text-on-surface-variant italic">No events processed yet. Go to Live Monitoring to analyze a text.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Page: System Health -->
+<div id="page-health" class="page-section hidden">
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+        <div class="glass-panel rounded-xl p-6 shadow-xl border-l-4 border-secondary">
+            <h3 class="font-label-sm text-on-surface-variant mb-2">NER Engine Status</h3>
+            <div class="text-2xl font-headline-md text-secondary flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-secondary animate-pulse"></span> ONLINE</div>
+            <p class="text-xs font-data-mono text-on-surface-variant mt-2">Latency: 14ms</p>
+        </div>
+        <div class="glass-panel rounded-xl p-6 shadow-xl border-l-4 border-primary">
+            <h3 class="font-label-sm text-on-surface-variant mb-2">Geocoding API (Nominatim)</h3>
+            <div class="text-2xl font-headline-md text-primary flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-primary animate-pulse"></span> CONNECTED</div>
+            <p class="text-xs font-data-mono text-on-surface-variant mt-2">Rate Limit: 1 req/sec</p>
+        </div>
+        <div class="glass-panel rounded-xl p-6 shadow-xl border-l-4 border-primary">
+            <h3 class="font-label-sm text-on-surface-variant mb-2">Web Application</h3>
+            <div class="text-2xl font-headline-md text-primary flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-primary animate-pulse"></span> HEALTHY</div>
+            <p class="text-xs font-data-mono text-on-surface-variant mt-2">Uptime: 99.99%</p>
+        </div>
+    </div>
+    <div class="glass-panel rounded-xl p-8 shadow-xl">
+        <h3 class="font-headline-md text-lg mb-6 flex items-center gap-2"><span class="material-symbols-outlined">memory</span> Server Resource Allocation</h3>
+        <div class="space-y-6">
+            <div>
+                <div class="flex justify-between text-sm mb-2"><span class="text-on-surface-variant">CPU Usage (AI Inference)</span><span class="text-primary font-data-mono">24%</span></div>
+                <div class="w-full bg-surface-container-highest rounded-full h-3"><div class="bg-primary h-3 rounded-full transition-all duration-1000" style="width: 24%" id="cpu-bar"></div></div>
+            </div>
+            <div>
+                <div class="flex justify-between text-sm mb-2"><span class="text-on-surface-variant">RAM Allocation (Model Weights)</span><span class="text-secondary font-data-mono">1.2 GB / 16 GB</span></div>
+                <div class="w-full bg-surface-container-highest rounded-full h-3"><div class="bg-secondary h-3 rounded-full" style="width: 8%"></div></div>
+            </div>
+            <div>
+                <div class="flex justify-between text-sm mb-2"><span class="text-on-surface-variant">Network I/O</span><span class="text-primary font-data-mono">1.2 MB/s</span></div>
+                <div class="w-full bg-surface-container-highest rounded-full h-3"><div class="bg-primary h-3 rounded-full transition-all duration-1000" style="width: 15%" id="net-bar"></div></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Page: Global Research -->
+<div id="page-research" class="page-section hidden">
+    <div class="space-y-8">
+        <div class="flex flex-col gap-2">
+            <h2 class="font-headline-md text-2xl text-primary flex items-center gap-3">
+                <span class="material-symbols-outlined">history_edu</span>
+                Global Seismic Research Analysis
+            </h2>
+            <p class="text-on-surface-variant text-sm max-w-2xl">Comparative data of major historical seismic events validated by the AI model across diverse regions.</p>
+        </div>
+
+        <div class="grid grid-cols-1 xl:grid-cols-3 gap-8">
+            <!-- Comparison Table -->
+            <div class="xl:col-span-2 glass-panel rounded-2xl overflow-hidden border border-white/10 shadow-xl">
+                <div class="p-6 border-b border-white/5 bg-white/5 flex justify-between items-center">
+                    <h3 class="font-headline-md text-lg">Case Study Comparison</h3>
+                    <span class="font-label-sm text-primary uppercase bg-primary/10 px-3 py-1 rounded-full">Historical Datasets</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left">
+                        <thead class="bg-surface-container-high text-on-surface-variant font-label-sm uppercase tracking-wider">
+                            <tr>
+                                <th class="px-6 py-4">Earthquake</th>
+                                <th class="px-6 py-4">Country</th>
+                                <th class="px-6 py-4">Year</th>
+                                <th class="px-6 py-4">Tweet Vol.</th>
+                                <th class="px-6 py-4 text-center">Severity</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-white/5">
+                            <tr class="hover:bg-white/5 transition-colors">
+                                <td class="px-6 py-4 font-bold text-on-surface">Turkey-Syria</td>
+                                <td class="px-6 py-4">Turkey</td>
+                                <td class="px-6 py-4 text-on-surface-variant">2023</td>
+                                <td class="px-6 py-4 font-data-mono">2.1M+</td>
+                                <td class="px-6 py-4 text-center"><span class="bg-red-500/20 text-red-400 px-2 py-1 rounded-md font-bold">9.7</span></td>
+                            </tr>
+                            <tr class="hover:bg-white/5 transition-colors">
+                                <td class="px-6 py-4 font-bold text-on-surface">Noto Peninsula</td>
+                                <td class="px-6 py-4">Japan</td>
+                                <td class="px-6 py-4 text-on-surface-variant">2024</td>
+                                <td class="px-6 py-4 font-data-mono">242K</td>
+                                <td class="px-6 py-4 text-center"><span class="bg-orange-500/20 text-orange-400 px-2 py-1 rounded-md font-bold">8.9</span></td>
+                            </tr>
+                            <tr class="hover:bg-white/5 transition-colors">
+                                <td class="px-6 py-4 font-bold text-on-surface">Port-au-Prince</td>
+                                <td class="px-6 py-4">Haiti</td>
+                                <td class="px-6 py-4 text-on-surface-variant">2010</td>
+                                <td class="px-6 py-4 font-data-mono">45K</td>
+                                <td class="px-6 py-4 text-center"><span class="bg-orange-500/20 text-orange-400 px-2 py-1 rounded-md font-bold">8.2</span></td>
+                            </tr>
+                            <tr class="hover:bg-white/5 transition-colors">
+                                <td class="px-6 py-4 font-bold text-on-surface">Bhuj (Gujarat)</td>
+                                <td class="px-6 py-4">India</td>
+                                <td class="px-6 py-4 text-on-surface-variant">2001</td>
+                                <td class="px-6 py-4 font-data-mono">85K</td>
+                                <td class="px-6 py-4 text-center"><span class="bg-red-500/20 text-red-400 px-2 py-1 rounded-md font-bold">9.1</span></td>
+                            </tr>
+                            <tr class="hover:bg-white/5 transition-colors">
+                                <td class="px-6 py-4 font-bold text-on-surface">Puebla</td>
+                                <td class="px-6 py-4">Mexico</td>
+                                <td class="px-6 py-4 text-on-surface-variant">2017</td>
+                                <td class="px-6 py-4 font-data-mono">180K</td>
+                                <td class="px-6 py-4 text-center"><span class="bg-yellow-500/20 text-yellow-400 px-2 py-1 rounded-md font-bold">7.4</span></td>
+                            </tr>
+                            <tr class="hover:bg-white/5 transition-colors">
+                                <td class="px-6 py-4 font-bold text-on-surface">Kermanshah</td>
+                                <td class="px-6 py-4">Iran/Iraq</td>
+                                <td class="px-6 py-4 text-on-surface-variant">2017</td>
+                                <td class="px-6 py-4 font-data-mono">95K</td>
+                                <td class="px-6 py-4 text-center"><span class="bg-yellow-500/20 text-yellow-400 px-2 py-1 rounded-md font-bold">6.8</span></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Research Chart -->
+            <div class="glass-panel rounded-2xl p-6 border border-white/10 flex flex-col gap-6 bg-surface-container-low/50">
+                <h3 class="font-headline-md text-lg">Impact Correlation</h3>
+                <div class="flex-1 min-h-[300px] flex items-center justify-center">
+                    <canvas id="researchChart"></canvas>
+                </div>
+                <div class="p-4 bg-primary/10 rounded-xl border border-primary/20">
+                    <p class="text-[10px] text-primary leading-relaxed uppercase font-bold mb-1">Research Insight</p>
+                    <p class="text-xs text-on-surface-variant leading-relaxed">
+                        Significant correlation detected between initial digital signal density and real-world infrastructure damage across all studied regions.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Global Map Epicenters -->
+        <div class="glass-panel rounded-2xl p-8 border border-white/10 mt-8">
+            <div class="flex items-center justify-between mb-8">
+                <div class="flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-full bg-secondary-container flex items-center justify-center">
+                        <span class="material-symbols-outlined text-secondary">language</span>
+                    </div>
+                    <div>
+                        <h3 class="font-headline-md text-xl">Global Epicenter Reach</h3>
+                        <p class="font-label-sm text-on-surface-variant uppercase tracking-widest">Spatial Validation Map</p>
+                    </div>
+                </div>
+                <div class="flex gap-2">
+                    <span class="px-3 py-1 bg-white/5 rounded-md text-xs border border-white/10">Total Epicenters: 6</span>
+                </div>
+            </div>
+            <div id="research-map" class="w-full h-80 bg-surface-container rounded-xl overflow-hidden border border-white/10"></div>
+        </div>
+    </div>
+</div>
+
+</main>
+<!-- Bottom Nav for Mobile -->
+<nav class="md:hidden fixed bottom-0 left-0 right-0 h-16 bg-surface/80 backdrop-blur-xl border-t border-white/10 flex items-center justify-around px-6 z-50">
+<button class="flex flex-col items-center gap-1 text-primary">
+<span class="material-symbols-outlined" data-icon="sensors">sensors</span>
+<span class="text-[10px] font-label-sm">Live</span>
+</button>
+<button class="flex flex-col items-center gap-1 text-on-surface-variant">
+<span class="material-symbols-outlined" data-icon="psychology">psychology</span>
+<span class="text-[10px] font-label-sm">AI</span>
+</button>
+<button class="flex flex-col items-center gap-1 text-on-surface-variant">
+<span class="material-symbols-outlined" data-icon="tsunami">tsunami</span>
+<span class="text-[10px] font-label-sm">Events</span>
+</button>
+<button class="flex flex-col items-center gap-1 text-on-surface-variant">
+<span class="material-symbols-outlined" data-icon="settings">settings</span>
+<span class="text-[10px] font-label-sm">Config</span>
+</button>
+</nav>
+
+<script>
+    // System Health Mock Animations
+    setInterval(() => {
+        const cpuBar = document.getElementById('cpu-bar');
+        const netBar = document.getElementById('net-bar');
+        if(cpuBar && netBar) {
+            const newCpu = Math.floor(Math.random() * 40) + 10;
+            const newNet = Math.floor(Math.random() * 30) + 5;
+            cpuBar.style.width = newCpu + '%';
+            cpuBar.parentElement.previousElementSibling.querySelector('span:last-child').innerText = newCpu + '%';
+            netBar.style.width = newNet + '%';
+            netBar.parentElement.previousElementSibling.querySelector('span:last-child').innerText = (newNet / 10).toFixed(1) + ' MB/s';
+        }
+    }, 2000);
+
+    // Navigation Logic
+    const pages = ['live', 'analytics', 'events', 'health', 'research'];
+    function showPage(pageId) {
+        pages.forEach(p => {
+            document.getElementById('page-' + p).classList.add('hidden');
+            
+            // Handle Sidebar active state
+            const nav = document.getElementById('nav-' + p);
+            if(nav) {
+                if(p === pageId) {
+                    nav.classList.remove('text-on-surface-variant', 'border-transparent');
+                    nav.classList.add('bg-primary/20', 'text-primary', 'border-primary');
+                } else {
+                    nav.classList.add('text-on-surface-variant', 'border-transparent');
+                    nav.classList.remove('bg-primary/20', 'text-primary', 'border-primary');
+                }
+            }
+
+            // Handle Top nav active state
+            const topNav = document.getElementById('top-nav-' + p);
+            if(topNav) {
+                if(p === pageId) {
+                    topNav.classList.remove('text-on-surface-variant');
+                    topNav.classList.add('text-primary', 'border-b-2', 'border-primary', 'pb-1');
+                } else {
+                    topNav.classList.add('text-on-surface-variant');
+                    topNav.classList.remove('text-primary', 'border-b-2', 'border-primary', 'pb-1');
+                }
+            }
+        });
+        document.getElementById('page-' + pageId).classList.remove('hidden');
+        
+        // Fix Leaflet map sizing issue when unhidden
+        if(pageId === 'live') {
+            setTimeout(() => { map.invalidateSize(); }, 100);
+        } else if(pageId === 'research') {
+            setTimeout(() => {
+                initResearchChart();
+                initResearchMap();
+            }, 100);
+        }
+    }
+
+    pages.forEach(p => {
+        const nav = document.getElementById('nav-' + p);
+        if(nav) nav.addEventListener('click', () => showPage(p));
+        const topNav = document.getElementById('top-nav-' + p);
+        if(topNav) topNav.addEventListener('click', () => showPage(p));
+    });
+
+    // Global Research Chart
+    let researchChartInstance = null;
+    function initResearchChart() {
+        const ctx = document.getElementById('researchChart').getContext('2d');
+        if(researchChartInstance) researchChartInstance.destroy();
+        
+        researchChartInstance = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: ['Turkey', 'India', 'Japan', 'Haiti', 'Mexico', 'Iran'],
+                datasets: [{
+                    label: 'Severity Score',
+                    data: [9.7, 9.1, 8.9, 8.2, 7.4, 6.8],
+                    backgroundColor: [
+                        'rgba(239, 68, 68, 0.5)',
+                        'rgba(255, 179, 173, 0.6)',
+                        'rgba(249, 115, 22, 0.5)',
+                        'rgba(234, 179, 8, 0.5)',
+                        'rgba(34, 197, 94, 0.5)',
+                        'rgba(59, 130, 246, 0.5)'
+                    ],
+                    borderColor: 'rgba(255,255,255,0.2)',
+                    borderWidth: 1,
+                    borderRadius: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: { beginAtZero: true, max: 10, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: 'rgba(255,255,255,0.5)' } },
+                    x: { grid: { display: false }, ticks: { color: 'rgba(255,255,255,0.5)' } }
+                },
+                plugins: { legend: { display: false } }
+            }
+        });
+    }
+
+    // Global Research Map Logic
+    let researchMapInstance = null;
+    const HISTORICAL_EPICENTERS = [
+        { name: "Turkey-Syria (2023)", lat: 37.17, lng: 37.03, color: "#ef4444" },
+        { name: "Bhuj, India (2001)", lat: 23.41, lng: 70.23, color: "#ffb3ad" },
+        { name: "Noto, Japan (2024)", lat: 37.31, lng: 137.24, color: "#f97316" },
+        { name: "Port-au-Prince, Haiti (2010)", lat: 18.45, lng: -72.45, color: "#eab308" },
+        { name: "Puebla, Mexico (2017)", lat: 18.55, lng: -98.33, color: "#22c55e" },
+        { name: "Kermanshah, Iran (2017)", lat: 34.90, lng: 45.90, color: "#3b82f6" }
+    ];
+
+    function initResearchMap() {
+        if (researchMapInstance) {
+            setTimeout(() => { researchMapInstance.invalidateSize(); }, 100);
+            return;
+        }
+
+        researchMapInstance = L.map('research-map', { zoomControl: false, scrollWheelZoom: false }).setView([20, 0], 2);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png').addTo(researchMapInstance);
+
+        HISTORICAL_EPICENTERS.forEach(ep => {
+            const icon = L.divIcon({
+                className: 'research-icon',
+                html: `<div style="background:${ep.color}; width:12px; height:12px; border-radius:50%; border:2px solid white; box-shadow:0 0 10px ${ep.color}" class="animate-pulse"></div>`,
+                iconSize: [12, 12]
+            });
+            L.marker([ep.lat, ep.lng], { icon: icon }).addTo(researchMapInstance)
+                .bindPopup(`<b style="color:black">${ep.name}</b>`);
+        });
+    }
+
+    // History Logic — persistent across page refreshes using localStorage
+    const HISTORY_KEY = 'earthquake_ai_history';
+    let historyData = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+    const historyTableBody = document.getElementById('history-table-body');
+
+    function saveHistory() {
+        // Increased limit to 1000 entries for comprehensive presentation data
+        if(historyData.length > 1000) historyData = historyData.slice(0, 1000);
+        localStorage.setItem(HISTORY_KEY, JSON.stringify(historyData));
+        
+        // Update stats counter
+        const countEl = document.getElementById('total-history-count');
+        if(countEl) countEl.innerText = historyData.length.toLocaleString();
+    }
+
+    function updateHistoryUI() {
+        const countEl = document.getElementById('total-history-count');
+        if(countEl) countEl.innerText = historyData.length.toLocaleString();
+
+        if(historyData.length === 0) {
+            historyTableBody.innerHTML = '<tr><td colspan="5" class="p-8 text-center text-on-surface-variant italic">No events processed yet. Go to Live Monitoring to analyze a text.</td></tr>';
+            return;
+        }
+        historyTableBody.innerHTML = '';
+        historyData.forEach(item => {
+            // Determine severity badge style
+            let sevColor = '#22c55e', sevLabel = 'LOW';
+            const score = (item.severity && item.severity.total) || 0;
+            if(score > 80) { sevColor = '#ef4444'; sevLabel = 'CRITICAL'; }
+            else if(score > 55) { sevColor = '#f97316'; sevLabel = 'HIGH'; }
+            else if(score > 25) { sevColor = '#eab308'; sevLabel = 'MODERATE'; }
+
+            historyTableBody.innerHTML += `
+                <tr class="hover:bg-white/5 transition-colors border-b border-white/5">
+                    <td class="p-4 font-data-mono text-[11px] text-on-surface-variant whitespace-nowrap">${item.time}</td>
+                    <td class="p-4 max-w-xs truncate text-on-surface" title="${item.text}">${item.text}</td>
+                    <td class="p-4">
+                        <span class="px-2 py-1 rounded text-[10px] font-bold border" style="color: ${sevColor}; border-color: ${sevColor}44; background: ${sevColor}11">
+                            ${score}% ${sevLabel}
+                        </span>
+                    </td>
+                    <td class="p-4">
+                        <div class="flex flex-wrap gap-1">
+                            ${item.disasters.length ? item.disasters.map(d => `<span class="bg-secondary-container/20 text-secondary-fixed-dim px-2 py-0.5 rounded text-[10px] border border-secondary-container/40">${d}</span>`).join('') : '<span class="text-on-surface-variant text-[10px]">None</span>'}
+                        </div>
+                    </td>
+                    <td class="p-4">
+                        <div class="flex flex-wrap gap-1">
+                            ${item.locations.length ? item.locations.map(l => `<span class="bg-primary/10 text-primary px-2 py-0.5 rounded text-[10px] border border-primary/20">${l}</span>`).join('') : '<span class="text-on-surface-variant text-[10px]">None</span>'}
+                        </div>
+                    </td>
+                </tr>
+            `;
+        });
+    }
+
+    // Load any saved history into the table on startup
+    updateHistoryUI();
+
+    window.clearHistory = function() {
+        if(!confirm("Are you sure you want to permanently delete all seismic event records?")) return;
+        historyData = [];
+        localStorage.removeItem(HISTORY_KEY);
+        updateHistoryUI();
+        showToast('System history records purged.', 'delete_forever');
+    };
+
+    // Export Logic — now generates PDF report
+    document.getElementById('export-btn').addEventListener('click', () => {
+        generatePDFReport();
+    });
+
+    // PDF Report Generation Logic
+    async function generatePDFReport() {
+        if(!historyData.length) {
+            showToast('Analyze some text first to generate a report.', 'warning');
+            return;
+        }
+
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+        const lastEvent = historyData[0]; // Get the most recent analysis
+        const score = (lastEvent.severity && lastEvent.severity.total) || 0;
+        
+        // Colors
+        const primaryColor = [255, 179, 173]; // Secondary in UI, but primary for PDF alerts
+        const darkBg = [18, 18, 18];
+        
+        // --- Header Section ---
+        doc.setFillColor(30, 30, 30);
+        doc.rect(0, 0, 210, 40, 'F');
+        
+        doc.setTextColor(255, 255, 255);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(22);
+        doc.text("SEISMIC RESPONSE ANALYSIS REPORT", 15, 20);
+        
+        doc.setFontSize(10);
+        doc.setFont("helvetica", "normal");
+        doc.text("CONFIDENTIAL: EMERGENCY MANAGEMENT AGENCY", 15, 30);
+        doc.text("Generated: " + new Date().toLocaleString(), 150, 30);
+
+        // --- Summary Card ---
+        doc.setFillColor(245, 245, 245);
+        doc.roundedRect(15, 50, 180, 40, 3, 3, 'F');
+        
+        doc.setTextColor(0, 0, 0);
+        doc.setFontSize(12);
+        doc.text("ANALYSIS SUMMARY", 20, 60);
+        
+        doc.setFontSize(10);
+        doc.text("Event Timestamp:", 20, 70);
+        doc.text(lastEvent.time, 60, 70);
+        
+        doc.text("Detected Risks:", 20, 80);
+        doc.text(lastEvent.disasters.join(', ') || 'None Detected', 60, 80);
+
+        // --- Severity Score Visual ---
+        let riskLabel = 'LOW';
+        let riskColor = [34, 197, 94]; // Green
+        if(score > 80) { riskLabel = 'CRITICAL'; riskColor = [239, 68, 68]; }
+        else if(score > 55) { riskLabel = 'HIGH'; riskColor = [249, 115, 22]; }
+        else if(score > 25) { riskLabel = 'MODERATE'; riskColor = [234, 179, 8]; }
+
+        doc.setFontSize(14);
+        doc.setTextColor(riskColor[0], riskColor[1], riskColor[2]);
+        doc.text(`SEVERITY SCORE: ${score}/100 - ${riskLabel}`, 20, 105);
+
+        // --- Source Text Section ---
+        doc.setTextColor(100, 100, 100);
+        doc.setFontSize(10);
+        doc.text("Input Data Source:", 15, 120);
+        doc.setFont("helvetica", "italic");
+        const splitText = doc.splitTextToSize(lastEvent.text, 180);
+        doc.text(splitText, 15, 127);
+
+        // --- Data Tables ---
+        doc.setFont("helvetica", "bold");
+        doc.setTextColor(0, 0, 0);
+        doc.text("DETAILED FINDINGS", 15, 155);
+        
+        const tableData = [];
+        const maxLen = Math.max(lastEvent.disasters.length, lastEvent.locations.length);
+        for(let i=0; i<maxLen; i++) {
+            tableData.push([
+                lastEvent.disasters[i] || '-',
+                lastEvent.locations[i] || '-'
+            ]);
+        }
+
+        doc.autoTable({
+            startY: 160,
+            head: [['Detected Disaster Types', 'Identified GPE Locations']],
+            body: tableData,
+            theme: 'striped',
+            headStyles: { fillColor: [60, 60, 60] },
+            margin: { left: 15, right: 15 }
+        });
+
+        // --- Recommendations Section ---
+        let recommendations = [];
+        if(score > 80) {
+            recommendations = [
+                "• Immediate activation of Search and Rescue teams.",
+                "• Issuance of mass evacuation orders for all identified locations.",
+                "• Emergency shelters deployment within 5km of event epicenter.",
+                "• Real-time aerial surveillance (Drone/Satellite) activation."
+            ];
+        } else if(score > 55) {
+            recommendations = [
+                "• Mobilize first responders to high-risk zones.",
+                "• Establish mobile communication centers.",
+                "• Monitor structural integrity of public infrastructure.",
+                "• Alert local hospitals for potential casualty influx."
+            ];
+        } else if(score > 25) {
+            recommendations = [
+                "• Alert local authorities for verification.",
+                "• Ready response teams for standby deployment.",
+                "• Monitor social feeds for escalation indicators."
+            ];
+        } else {
+            recommendations = [
+                "• Continue routine monitoring.",
+                "• File incident report in low-priority queue."
+            ];
+        }
+
+        const nextY = doc.lastAutoTable.finalY + 15;
+        doc.setFontSize(12);
+        doc.setFont("helvetica", "bold");
+        doc.text("RECOMMENDED EMERGENCY ACTIONS", 15, nextY);
+        
+        doc.setFontSize(10);
+        doc.setFont("helvetica", "normal");
+        recommendations.forEach((rec, idx) => {
+            doc.text(rec, 20, nextY + 10 + (idx * 8));
+        });
+
+        // --- Footer ---
+        doc.setFontSize(8);
+        doc.setTextColor(150, 150, 150);
+        doc.text("This report is AI-generated for emergency situational awareness. Human verification required.", 15, 285);
+        doc.text("Earthquake Response AI v1.2", 180, 285);
+
+        // Save the PDF
+        const filename = `Seismic_Report_${new Date().getTime()}.pdf`;
+        doc.save(filename);
+        showToast('PDF Report generated successfully!', 'download');
+    }
+
+    document.getElementById('btn-pdf').addEventListener('click', generatePDFReport);
+
+    // Toast Notification System
+    function showToast(message, icon = 'info') {
+        const toast = document.createElement('div');
+        toast.className = 'fixed bottom-4 right-4 bg-surface-container-high border border-white/10 text-on-surface px-6 py-4 rounded-xl shadow-2xl flex items-center gap-3 transform transition-all duration-300 translate-y-20 opacity-0 z-[100] font-body-base';
+        toast.innerHTML = `<span class="material-symbols-outlined text-primary">${icon}</span> ${message}`;
+        document.body.appendChild(toast);
+        
+        // Animate in
+        setTimeout(() => {
+            toast.classList.remove('translate-y-20', 'opacity-0');
+        }, 10);
+        
+        // Animate out and remove
+        setTimeout(() => {
+            toast.classList.add('translate-y-20', 'opacity-0');
+            setTimeout(() => toast.remove(), 300);
+        }, 3000);
+    }
+
+    // Attach to UI Buttons
+    document.getElementById('btn-notifications').addEventListener('click', () => {
+        showToast('No new alerts at this time.', 'notifications');
+    });
+
+    document.getElementById('btn-profile').addEventListener('click', () => {
+        showToast('Admin Profile Settings accessed.', 'account_circle');
+    });
+
+    document.getElementById('btn-help').addEventListener('click', (e) => {
+        e.preventDefault();
+        showToast('Earthquake Response AI Documentation opened.', 'help');
+    });
+
+    document.getElementById('btn-logout').addEventListener('click', (e) => {
+        e.preventDefault();
+        showToast('Logging out of Command Center...', 'logout');
+        setTimeout(() => {
+            window.location.reload();
+        }, 1500);
+    });
+
+    // Initialize Map
+    const map = L.map('map', { zoomControl: false }).setView([36.2048, 138.2529], 5); // Default to Japan
+    
+    // Layers
+    const darkLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; <a href="https://carto.com/">CARTO</a>'
+    });
+    const lightLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; <a href="https://carto.com/">CARTO</a>'
+    });
+    
+    darkLayer.addTo(map);
+    let isDarkLayer = true;
+
+    // Heatmap Layer Initialization
+    let heatLayer = L.heatLayer([], {
+        radius: 35,
+        blur: 15,
+        maxZoom: 10,
+        gradient: {0.4: '#3b82f6', 0.6: '#eab308', 0.8: '#f97316', 1.0: '#ef4444'}
+    });
+    let isHeatmapActive = false;
+
+    // Map Controls Logic
+    document.getElementById('btn-zoom-in').addEventListener('click', () => {
+        map.zoomIn();
+    });
+    
+    document.getElementById('btn-zoom-out').addEventListener('click', () => {
+        map.zoomOut();
+    });
+    
+    document.getElementById('btn-heatmap').addEventListener('click', () => {
+        isHeatmapActive = !isHeatmapActive;
+        const btn = document.getElementById('btn-heatmap');
+        
+        if(isHeatmapActive) {
+            map.addLayer(heatLayer);
+            currentMarkers.forEach(m => map.removeLayer(m)); // Hide pins
+            btn.classList.add('bg-secondary/20', 'border-secondary/40');
+            showToast('Heatmap View Enabled', 'local_fire_department');
+        } else {
+            map.removeLayer(heatLayer);
+            currentMarkers.forEach(m => m.addTo(map)); // Show pins
+            btn.classList.remove('bg-secondary/20', 'border-secondary/40');
+            showToast('Standard Pin View Enabled', 'location_on');
+        }
+    });
+    
+    document.getElementById('btn-layers').addEventListener('click', () => {
+        if(isDarkLayer) {
+            map.removeLayer(darkLayer);
+            lightLayer.addTo(map);
+            isDarkLayer = false;
+            showToast('Switched to Topographic Light Map', 'layers');
+        } else {
+            map.removeLayer(lightLayer);
+            darkLayer.addTo(map);
+            isDarkLayer = true;
+            showToast('Switched to Topographic Dark Map', 'layers');
+        }
+    });
+
+    const btn = document.getElementById('analyze_btn');
+    const btnText = document.getElementById('btn_text');
+    const inputArea = document.getElementById('text_input');
+    const disastersContainer = document.getElementById('disasters_container');
+    const locationsContainer = document.getElementById('locations_container');
+    
+    // Custom Icon for Map (with flash class for alert animation)
+    const redIcon = L.divIcon({
+        className: 'custom-icon',
+        html: '<div class="pin-flash bg-secondary p-1 rounded-full shadow-[0_0_20px_rgba(255,179,173,0.6)]"><span class="material-symbols-outlined text-on-secondary text-lg">warning</span></div>',
+        iconSize: [30, 30],
+        iconAnchor: [15, 15]
+    });
+
+    // Alert Sound using Web Audio API (no external files needed)
+    function playAlertSound() {
+        try {
+            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            // Play 3 quick beeps
+            [0, 0.25, 0.5].forEach(startOffset => {
+                const osc = audioCtx.createOscillator();
+                const gainNode = audioCtx.createGain();
+                osc.connect(gainNode);
+                gainNode.connect(audioCtx.destination);
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(880, audioCtx.currentTime + startOffset);
+                gainNode.gain.setValueAtTime(0.4, audioCtx.currentTime + startOffset);
+                gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + startOffset + 0.18);
+                osc.start(audioCtx.currentTime + startOffset);
+                osc.stop(audioCtx.currentTime + startOffset + 0.2);
+            });
+        } catch(e) { /* silently fail if audio is blocked */ }
+    }
+
+    let currentMarkers = [];
+
+    btn.addEventListener('click', async () => {
+        const text = inputArea.value.trim();
+        if(!text) return;
+
+        btn.disabled = true;
+        btnText.innerText = 'Analyzing...';
+        
+        try {
+            const response = await fetch('http://localhost:8001/analyze', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text: text })
+            });
+            const data = await response.json();
+            
+            // Clear previous
+            disastersContainer.innerHTML = '';
+            locationsContainer.innerHTML = '';
+            currentMarkers.forEach(m => map.removeLayer(m));
+            currentMarkers = [];
+
+            // Populate Disasters
+            data.disasters.forEach(d => {
+                disastersContainer.innerHTML += `
+                    <span class="bg-secondary-container/20 text-secondary-fixed-dim px-4 py-1.5 rounded-full border border-secondary-container/40 flex items-center gap-2 font-label-sm">
+                        <span class="w-1.5 h-1.5 rounded-full bg-secondary-fixed-dim animate-pulse"></span>
+                        ${d}
+                    </span>
+                `;
+            });
+
+            // Play alert sound + flash pins if disasters were found
+            if(data.disasters.length > 0) {
+                playAlertSound();
+            } else {
+                 disastersContainer.innerHTML = '<span class="text-on-surface-variant text-sm">No disasters detected.</span>';
+            }
+
+            // Populate Locations
+            data.locations.forEach(loc => {
+                locationsContainer.innerHTML += `
+                    <span class="bg-primary/10 text-primary px-4 py-1.5 rounded-full border border-primary/20 flex items-center gap-2 font-label-sm">
+                        <span class="material-symbols-outlined text-[14px]">location_on</span>
+                        ${loc}
+                    </span>
+                `;
+            });
+            
+            if(data.locations.length === 0) {
+                 locationsContainer.innerHTML = '<span class="text-on-surface-variant text-sm">No locations detected.</span>';
+            }
+
+            // Map markers
+            if (data.map_points.length > 0) {
+                const bounds = [];
+                data.map_points.forEach(pt => {
+                    const marker = L.marker([pt.lat, pt.lng], {icon: redIcon}).addTo(map)
+                        .bindPopup(`<b style="color:black">${pt.name}</b>`);
+                    currentMarkers.push(marker);
+                    bounds.push([pt.lat, pt.lng]);
+                });
+
+                // Update Heatmap points
+                const heatPoints = data.map_points.map(pt => [pt.lat, pt.lng, 1.0]);
+                heatLayer.setLatLngs(heatPoints);
+
+                if (isHeatmapActive) {
+                    currentMarkers.forEach(m => map.removeLayer(m)); // Ensure pins stay hidden in heatmap mode
+                }
+
+                map.fitBounds(bounds, {padding: [50, 50], maxZoom: 8});
+            }
+
+            // ===== CALCULATE SEVERITY SCORE =====
+            const sevScore = calculateSeverityScore(data.disasters, data.locations, text);
+
+            // Add to history and persist to localStorage
+            historyData.unshift({
+                time: new Date().toLocaleString(),
+                text: text,
+                disasters: data.disasters,
+                locations: data.locations,
+                severity: sevScore
+            });
+            saveHistory();
+            updateHistoryUI();
+
+            // ===== ANIMATE SEVERITY GAUGE =====
+            animateSeverityGauge(sevScore);
+
+        } catch (error) {
+            console.error(error);
+            alert("Error connecting to AI backend. Make sure api.py is running!");
+        } finally {
+            btn.disabled = false;
+            btnText.innerText = 'Analyze Text';
+        }
+    });
+
+    // =============================================
+    // SEVERITY SCORE — Formula + Gauge Logic
+    // =============================================
+    const INTENSITY_WORDS = [
+        'massive','deadly','catastrophic','devastating','critical','destroyed',
+        'collapsed','collapse','trapped','buried','tsunami','warning','emergency',
+        'urgent','breaking','killed','dead','casualties','rescue','evacuate',
+        'evacuation','severe','major','powerful','strong','violent','obliterated',
+        'overwhelmed','declared','fires','flooding','aftershock','panic','help'
+    ];
+
+    function calculateSeverityScore(disasters, locations, text) {
+        // Component 1: Disaster Keywords — each adds 20 pts, max 40
+        const disasterPts = Math.min(disasters.length * 20, 40);
+
+        // Component 2: Unique Locations — each adds 10 pts, max 30
+        const locationPts = Math.min(locations.length * 10, 30);
+
+        // Component 3: Text Intensity — urgent/danger words, each adds 5 pts, max 30
+        const lowerText = text.toLowerCase();
+        const urgentCount = INTENSITY_WORDS.filter(w => lowerText.includes(w)).length;
+        const intensityPts = Math.min(urgentCount * 5, 30);
+
+        const total = Math.round(disasterPts + locationPts + intensityPts);
+        return { total, disasterPts, locationPts, intensityPts };
+    }
+
+    function animateSeverityGauge(scoreObj) {
+        const { total, disasterPts, locationPts, intensityPts } = scoreObj;
+        const arc = document.getElementById('severity-arc');
+        const glow = document.getElementById('severity-glow');
+        const scoreText = document.getElementById('severity-score-text');
+        const badge = document.getElementById('severity-badge');
+        const sevDis = document.getElementById('sev-disasters');
+        const sevLoc = document.getElementById('sev-locations');
+        const sevInt = document.getElementById('sev-intensity');
+
+        // Arc total length = 274 (semicircle with r=87)
+        const TOTAL_LENGTH = 274;
+        const offset = TOTAL_LENGTH - (total / 100) * TOTAL_LENGTH;
+
+        // Color + label based on score
+        let color, label, badgeStyle;
+        if (total <= 25) {
+            color = '#22c55e'; label = '🟢 LOW RISK';
+            badgeStyle = 'color:#22c55e; border-color:rgba(34,197,94,0.35); background:rgba(34,197,94,0.08);';
+        } else if (total <= 55) {
+            color = '#eab308'; label = '🟡 MODERATE';
+            badgeStyle = 'color:#eab308; border-color:rgba(234,179,8,0.35); background:rgba(234,179,8,0.08);';
+        } else if (total <= 80) {
+            color = '#f97316'; label = '🟠 HIGH RISK';
+            badgeStyle = 'color:#f97316; border-color:rgba(249,115,22,0.35); background:rgba(249,115,22,0.08);';
+        } else {
+            color = '#ef4444'; label = '🔴 CRITICAL';
+            badgeStyle = 'color:#ef4444; border-color:rgba(239,68,68,0.4); background:rgba(239,68,68,0.1);';
+        }
+
+        // Apply arc animation
+        arc.style.stroke = color;
+        arc.style.strokeDashoffset = offset;
+        glow.style.stroke = color;
+        glow.style.strokeDashoffset = offset;
+
+        // Animate number counter from 0 → total
+        scoreText.style.fill = color;
+        let current = 0;
+        const step = Math.ceil(total / 40);
+        const counter = setInterval(() => {
+            current = Math.min(current + step, total);
+            scoreText.textContent = current;
+            if (current >= total) clearInterval(counter);
+        }, 40);
+
+        // Update badge
+        badge.textContent = label;
+        badge.setAttribute('style', badgeStyle + ' font-family:Inter,sans-serif; font-size:11px; padding:6px 20px; border-radius:9999px; border-width:1px; border-style:solid; letter-spacing:2px; transition:all 0.5s;');
+
+        // Update formula breakdown
+        sevDis.textContent = `+${disasterPts} pts`;
+        sevDis.style.color = disasterPts > 0 ? '#ffb3ad' : 'rgba(255,255,255,0.3)';
+        sevLoc.textContent = `+${locationPts} pts`;
+        sevLoc.style.color = locationPts > 0 ? '#adc6ff' : 'rgba(255,255,255,0.3)';
+        sevInt.textContent = `+${intensityPts} pts`;
+        sevInt.style.color = intensityPts > 0 ? '#ffb786' : 'rgba(255,255,255,0.3)';
+    }
+
+    // =============================================
+    // SIMULATE LIVE FEED — Typewriter Effect
+    // =============================================
+    const LIVE_FEED_TWEETS = [
+        // 🇮🇳 India
+        "BREAKING: A devastating 7.2 magnitude earthquake struck Bhuj in Gujarat. Buildings collapsed across Ahmedabad. Rescue teams deployed immediately.",
+        "URGENT: Severe flooding and structural damage in Mumbai after heavy rainfall. Rescue operations underway in Thane and Pune districts.",
+        "ALERT: A 6.8 magnitude earthquake struck Dehradun in Uttarakhand near Nepal border. Landslides have blocked major highways in the region.",
+        "EMERGENCY: A catastrophic earthquake hit near Port Blair in the Andaman Islands. Tsunami warnings issued for Chennai, Kolkata and Visakhapatnam coastline.",
+        "Help needed! Tremors felt in Imphal and Kohima after earthquake near Myanmar border. Buildings damaged across Nagaland and Manipur.",
+        // 🇯🇵 Japan
+        "BREAKING: A massive 7.6 magnitude earthquake struck the Noto peninsula in Ishikawa. Buildings collapsed in Wajima city. Tsunami warnings issued for the coast.",
+        "CRITICAL: Major tsunami warning after 8.2 magnitude earthquake near Fukushima, Japan. Entire coastline evacuating. Structural damage reported in Tokyo.",
+        // 🇹🇷 Turkey
+        "CRITICAL: Massive 7.8 earthquake destroyed thousands of buildings in Gaziantep, Turkey. Emergency declared across Kahramanmaras region.",
+        // 🇺🇸 USA
+        "ALERT: A 6.9 magnitude earthquake struck San Francisco, California. Bridge structural damage reported. Fires breaking out across Oakland.",
+        "BREAKING: Catastrophic flooding hitting New Orleans, Louisiana after hurricane landfall. Emergency services overwhelmed across Mississippi and Alabama.",
+        // 🇮🇩 Indonesia
+        "URGENT: Powerful 7.4 magnitude earthquake struck Sulawesi, Indonesia. Tsunami waves hitting Palu coastline. Thousands displaced across Jakarta.",
+        // 🇵🇭 Philippines
+        "EMERGENCY: 6.7 magnitude earthquake struck Mindanao in Philippines. Buildings collapsed in Davao City. Landslides blocking roads across Cotabato.",
+        // 🇳🇵 Nepal
+        "BREAKING: Devastating earthquake collapsed buildings across Kathmandu, Nepal. Rescue teams struggling to reach remote Gorkha and Sindhupalchok districts.",
+        // 🇲🇽 Mexico
+        "URGENT: 7.1 magnitude earthquake struck Mexico City. Buildings collapsed across Oaxaca and Puebla. Emergency services deployed throughout the capital.",
+        // 🇮🇹 Italy
+        "ALERT: Strong 6.2 magnitude earthquake struck central Italy near Amatrice. Structural damage across Rome and Naples. Emergency teams dispatched."
+    ];
+
+    const simulateBtn = document.getElementById('simulate_btn');
+    const simulateBtnText = document.getElementById('simulate_btn_text');
+
+    simulateBtn.addEventListener('click', () => {
+        // Prevent double-click during animation
+        if (simulateBtn.disabled) return;
+
+        // Pick a random tweet
+        const tweet = LIVE_FEED_TWEETS[Math.floor(Math.random() * LIVE_FEED_TWEETS.length)];
+
+        // Clear the textarea
+        inputArea.value = '';
+
+        // Disable simulate button only (NOT the analyze btn, to avoid getting it stuck)
+        simulateBtn.disabled = true;
+        simulateBtnText.innerHTML = '&#x1F4E1; Receiving Live Feed...';
+
+        let charIndex = 0;
+        const typeInterval = setInterval(() => {
+            if (charIndex < tweet.length) {
+                inputArea.value += tweet[charIndex];
+                charIndex++;
+            } else {
+                // Typing done — stop interval
+                clearInterval(typeInterval);
+                simulateBtnText.innerHTML = '&#x1F4E1; Simulate Live Feed';
+                simulateBtn.disabled = false;
+
+                // IMPORTANT FIX: Ensure analyze btn is always enabled before triggering
+                btn.disabled = false;
+                btnText.innerText = 'Analyze Text';
+
+                // Auto-trigger the analyze function after a short pause
+                setTimeout(() => {
+                    btn.click();
+                }, 600);
+            }
+        }, 35); // 35ms per character — smooth typewriter speed
+    });
+    // Live USGS Scraping Logic
+    document.getElementById('btn-live-usgs').addEventListener('click', async () => {
+        const liveBtn = document.getElementById('btn-live-usgs');
+        const liveBtnText = document.getElementById('live_btn_text');
+        const originalText = liveBtnText.innerHTML;
+        
+        liveBtn.disabled = true;
+        liveBtnText.innerHTML = 'Connecting to USGS...';
+
+        try {
+            const response = await fetch('http://localhost:8001/live-usgs');
+            const data = await response.json();
+
+            if (data.events && data.events.length > 0) {
+                data.events.forEach(event => {
+                    // 1. Plot on Map
+                    const marker = L.marker([event.lat, event.lng], {
+                        icon: L.divIcon({
+                            className: 'live-marker',
+                            html: `<div style="background:#adc6ff; width:16px; height:16px; border-radius:50%; border:2px solid white; box-shadow:0 0 10px #adc6ff" class="animate-pulse"></div>`,
+                            iconSize: [16, 16]
+                        })
+                    }).addTo(map);
+                    
+                    marker.bindPopup(`
+                        <div class="p-2" style="color:black">
+                            <b style="color:#004a77">LIVE USGS DATA</b><br/>
+                            <b>Place:</b> ${event.place}<br/>
+                            <b>Magnitude:</b> ${event.mag}<br/>
+                            <b>Time:</b> ${event.time}<br/>
+                            <a href="${event.url}" target="_blank" style="color:#0061a4; text-decoration:underline">View Details</a>
+                        </div>
+                    `);
+
+                    // 2. Add to History
+                    const historyItem = {
+                        text: `OFFICIAL USGS REPORT: Magnitude ${event.mag} earthquake detected at ${event.place}.`,
+                        disasters: ['Earthquake'],
+                        locations: [event.place],
+                        severity: Math.round(event.mag * 10),
+                        timestamp: event.time,
+                        isLive: true
+                    };
+                    
+                    if (!historyData.some(h => h.timestamp === event.time)) {
+                        historyData.unshift(historyItem);
+                    }
+                });
+
+                localStorage.setItem(HISTORY_KEY, JSON.stringify(historyData));
+                updateHistoryUI();
+                
+                // Alert user
+                alert(`📡 DETECTED: ${data.events.length} Real-time seismic events synced from USGS.`);
+                
+                // Auto-center on most recent
+                map.setView([data.events[0].lat, data.events[0].lng], 4);
+            } else {
+                alert("No new earthquakes in the last hour.");
+            }
+        } catch (error) {
+            console.error('USGS Error:', error);
+            alert("Error connecting to Live USGS Feed.");
+        } finally {
+            liveBtnText.innerHTML = originalText;
+            liveBtn.disabled = false;
+        }
+    });
+</script>
+</body></html>
